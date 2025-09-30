@@ -1,0 +1,76 @@
+services:
+  garage:
+    command:
+      - unifi-cam-proxy
+      - '--host'
+      - 192.168.1.1
+      - '--mac'
+      - <CAMERA_MAC_WITH_SECOND_DIGIT_CHANGED_TO_2>
+      - '--cert'
+      - /mnt/ixVolume/unifi-cam-proxy-self-signed.pem
+      - '--token'
+      - <ADOPTION_TOKEN>
+      - rtsp
+      - '-s'
+      - rtsp://<USER>:<PASSWORD>@<RTSP_CAMERA_IP>/<RTSP_STREAM_PATH>
+    environment:
+      NVIDIA_VISIBLE_DEVICES: void
+      TZ: America/Los_Angeles
+    group_add:
+      - 568
+    hostname: unifi-cam-proxies
+    image: keshavdv/unifi-cam-proxy:dev
+    network_mode: host
+    platform: linux/amd64
+    privileged: False
+    pull_policy: missing
+    restart: unless-stopped
+    stdin_open: False
+    tty: False
+    volumes:
+      - bind:
+          create_host_path: False
+          propagation: rprivate
+        read_only: False
+        source: /mnt/.ix-apps/app_mounts/unifi-cam-proxies/storage_entry
+        target: /mnt/ixVolume
+        type: bind
+volumes: {}
+x-notes: >
+  # unifi-cam-proxies
+  
+  Use this app to wrap one or more RTSP streams in an ONVIF server so Unifi Protect can access it.
+  
+  Installation instructions can be found here: [https://unifi-cam-proxy.com/](https://unifi-cam-proxy.com/)
+  
+  ## Step 1: Generate Keypair
+  
+  Use the following commands to generate a self-signed "Ubiquity" certificate. That certificate needs to be accessible to the docker command found in truenas-custom-app-config.yaml:
+  
+  ```
+  openssl ecparam -out /tmp/private.key -name prime256v1 -genkey -noout
+  openssl req -new -sha256 -key /tmp/private.key -out /tmp/server.csr -subj "/C=TW/L=Taipei/O=Ubiquiti Networks Inc./OU=devint/CN=camera.ubnt.dev/emailAddress=support@ubnt.com"
+  openssl x509 -req -sha256 -days 36500 -in /tmp/server.csr -signkey /tmp/private.key -out /tmp/public.key
+  cat /tmp/private.key /tmp/public.key > unifi-cam-proxy-self-signed.pem
+  rm -f /tmp/private.key /tmp/public.key /tmp/server.csr
+  ```
+  
+  ## Step 2: Obtain an adoption token for each camera
+  
+  1. This must be adopted within 1 hour of generation or it will expire
+  2. Log in (directly, not via Unifi) and visit this URL: https://192.168.1.1/proxy/protect/api/cameras/manage-payload
+  3. Note the token down for use in the deployment YAML 
+  
+  ## Step 3: Add the App
+  
+  1. Click "Discover Apps"
+  2. Click ellipsis next to "Custom App"
+  3. Click "Install via YAML"
+  4. Paste the YAML from truenas-custom-app-config.yaml (already installed if you're reading this via TrueNAS)
+  5. Interpolate all variables. MAC Address should have second digit changed to "2" in accordance with [MAC Address Randomization](https://www.mist.com/get-to-know-mac-address-randomization-in-2020/)
+  
+  ## Step 4: Check Unifi Protect UI
+  
+  1. Make sure you started the app first :-)
+  2. The stream should be automatically adopted, check the docker logs if anything is wrong.
+x-portals: []
